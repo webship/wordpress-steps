@@ -29,9 +29,9 @@ Feature: Plugins and themes
   Scenario: The Themes screen shows the active theme
     When I go to the "Themes" admin screen
     Then the page should return HTTP status 200
-    And the "Twenty Twenty-Five" theme should be active
+    And the "Ipsum" theme should be active
     And the "Twenty Twenty-Five" theme should be installed
-    And the "Twenty Twenty-Four" theme should not be active
+    And the "Twenty Twenty-Five" theme should not be active
     And the "No Such Theme Qzx" theme should not be installed
 
   Scenario: The active theme is a block theme with the Site Editor

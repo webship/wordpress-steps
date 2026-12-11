@@ -605,7 +605,12 @@ When(/^(I |we )*file the post under the category "([^"]*)"$/, async function (pr
  */
 When(/^(I |we )*tag the post with "([^"]*)"$/, async function (pronounCase, name) {
   await openTaxonomyPanel(this, 'tag');
-  const input = this.page.locator('.interface-complementary-area').locator('input.components-form-token-field__input').first();
+  // The token field of WordPress 7.1 and before, or the combobox labelled
+  // "Add tag" of 7.2 (hashed class names: found by its role and label).
+  const area = this.page.locator('.interface-complementary-area');
+  const input = area.locator('input.components-form-token-field__input')
+    .or(area.getByRole('combobox', { name: /^add (?:new )?tag$/i }))
+    .first();
   await expectRendered(input, false, { label: 'the tags field of the editor sidebar', hint: 'Open the editor on a post first.', timeout: budget(this) });
   await input.click();
   await input.fill(name);
