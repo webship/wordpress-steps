@@ -407,6 +407,84 @@ const ADMIN_SCREENS = {
   'permalinks': '/wp-admin/options-permalink.php',
 };
 
+// The names above, which no other pack can replace.
+const CORE_SCREEN_NAMES = new Set(Object.keys(ADMIN_SCREENS));
+
+// The screens other packs added through addAdminScreens(): name to source.
+const ADDED_SCREENS = new Map();
+
+/**
+ * Add administration screens for `When I go to the "<screen>" admin screen`,
+ * for a pack that builds on this one (a shop, a forum, a form plugin). Call it
+ * once when the pack's step files load:
+ *
+ *   const { addAdminScreens } = require('@webship-js/wordpress-steps/tests/step-definitions/wordpress-helpers');
+ *   addAdminScreens({ 'orders': '/wp-admin/admin.php?page=wc-orders' }, { source: '@webship-js/woocommerce-steps' });
+ *
+ * A name is matched case-insensitively, like the core names; a path starts
+ * with "/" and is joined to launchUrl. Adding a name again with the same path
+ * does nothing, so a pack loaded twice is harmless. A core screen, or a name
+ * another pack added with another path, is never replaced: the call fails and
+ * says which name and who holds it.
+ *
+ * @param {Object<string, string>} screens - Screen name to path.
+ * @param {{source?: string}} [options] - `source` names the pack, for messages.
+ * @returns {string[]} The names added by this call.
+ */
+function addAdminScreens(screens, options = {}) {
+  const source = (options && options.source) || 'another pack';
+  if (!screens || typeof screens !== 'object' || Array.isArray(screens)) {
+    throw friendly({
+      message: `addAdminScreens() takes an object of screen names to paths, not ${Array.isArray(screens) ? 'an array' : typeof screens} (from ${source}).`,
+      hint: "For example: addAdminScreens({ 'orders': '/wp-admin/admin.php?page=wc-orders' }).",
+    });
+  }
+  const added = [];
+  for (const [rawName, rawPath] of Object.entries(screens)) {
+    const name = String(rawName).trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!name || /"/.test(name)) {
+      throw friendly({
+        message: `addAdminScreens(): "${rawName}" is not a usable screen name (from ${source}).`,
+        hint: 'A name is the words a feature writes between the quotes: not empty, and with no double quote.',
+      });
+    }
+    if (typeof rawPath !== 'string' || !/^\/(?!\/)\S*$/.test(rawPath)) {
+      throw friendly({
+        message: `addAdminScreens(): the path of "${name}" must be a path on the site starting with "/", such as "/wp-admin/admin.php?page=wc-orders"; got ${JSON.stringify(rawPath)} (from ${source}).`,
+        hint: 'The path is joined to launchUrl, so a site in a subdirectory works too. A full URL or a path with spaces is refused.',
+      });
+    }
+    if (CORE_SCREEN_NAMES.has(name)) {
+      if (ADMIN_SCREENS[name] === rawPath) continue;
+      throw friendly({
+        message: `addAdminScreens(): "${name}" is a core administration screen (${ADMIN_SCREENS[name]}); ${source} cannot replace it with ${rawPath}.`,
+        hint: 'Give the screen a name of its own, such as the name its menu shows with the plugin\'s name in front.',
+      });
+    }
+    if (ADDED_SCREENS.has(name)) {
+      if (ADMIN_SCREENS[name] === rawPath) continue;
+      throw friendly({
+        message: `addAdminScreens(): "${name}" was added by ${ADDED_SCREENS.get(name)} as ${ADMIN_SCREENS[name]}; ${source} cannot replace it with ${rawPath}.`,
+        hint: 'Two packs loaded together must not name two screens the same way; rename one of them.',
+      });
+    }
+    if (name in ADMIN_SCREENS) {
+      // Written into ADMIN_SCREENS directly by a pack of the time before
+      // addAdminScreens(): the same path is taken over, another is refused.
+      if (ADMIN_SCREENS[name] !== rawPath) {
+        throw friendly({
+          message: `addAdminScreens(): "${name}" is already ${ADMIN_SCREENS[name]}; ${source} cannot replace it with ${rawPath}.`,
+          hint: 'Another pack wrote it into ADMIN_SCREENS; rename one of them.',
+        });
+      }
+    }
+    ADMIN_SCREENS[name] = rawPath;
+    ADDED_SCREENS.set(name, source);
+    added.push(name);
+  }
+  return added;
+}
+
 /**
  * The path of a named administration screen.
  *
@@ -414,11 +492,15 @@ const ADMIN_SCREENS = {
  * @returns {string}
  */
 function adminScreenPath(name) {
-  const path = ADMIN_SCREENS[String(name).trim().toLowerCase()];
+  const path = ADMIN_SCREENS[String(name).trim().replace(/\s+/g, ' ').toLowerCase()];
   if (!path) {
+    const core = [...CORE_SCREEN_NAMES];
+    const others = Object.keys(ADMIN_SCREENS).filter((key) => !CORE_SCREEN_NAMES.has(key));
     throw friendly({
       message: `"${name}" is not a known administration screen.`,
-      hint: `Known screens: ${Object.keys(ADMIN_SCREENS).join(', ')}. For any other path use: Given I am on "/wp-admin/...".`,
+      hint: `Known screens: ${core.join(', ')}.`
+        + (others.length ? ` Added by other packs: ${others.join(', ')}.` : '')
+        + ' For any other path use: Given I am on "/wp-admin/...".',
     });
   }
   return path;
@@ -671,6 +753,7 @@ module.exports = {
   watchEditorNotices,
   WAIT_TIMEOUT,
   ADMIN_SCREENS,
+  addAdminScreens,
   supplied,
   budget,
   settle,

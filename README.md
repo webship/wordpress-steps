@@ -243,6 +243,26 @@ The accounts this repository's suite logs in as, exactly as `cucumber.js` lists 
 }
 ```
 
+## For packs that build on this one
+
+A pack for a plugin (a shop, a forum, a form builder) can add the plugin's screens to `When I go to the "<screen>" admin screen` and `Then I should be on the "<screen>" admin screen`. Call `addAdminScreens()` once, when the pack's step files load:
+
+```javascript
+const { addAdminScreens } = require('@webship-js/wordpress-steps/tests/step-definitions/wordpress-helpers');
+
+addAdminScreens({
+  'orders': '/wp-admin/admin.php?page=wc-orders',
+  'store settings': '/wp-admin/admin.php?page=wc-settings',
+}, { source: '@webship-js/woocommerce-steps' });
+```
+
+- A name is matched case-insensitively, like the core names. It cannot be empty or hold a double quote.
+- A path starts with `/` and is joined to `launchUrl`, so a site in a subdirectory works too. A full URL is refused.
+- A core screen ("Posts", "Plugins", …) is never replaced, and neither is a name another pack added with another path: the call fails and says which name, and who holds it. Adding a name again with the same path does nothing.
+- The call returns the names it added. When a feature names an unknown screen, the message lists the core screens, then the screens added by other packs.
+
+`ADMIN_SCREENS` stays exported for the packs that already write into it, but `addAdminScreens()` is the supported way: the shape of `ADMIN_SCREENS` may change.
+
 ## Running this repository's own test suite
 
 This repository is itself a working webship-js project: its `tests/features/*.feature` files run against the WordPress site `LAUNCH_URL` points to. The features name the content of a default install ("Hello world!", "Sample Page") and the five accounts of the users registry.
