@@ -19,6 +19,7 @@ const {
   endSession,
   openLogin,
   submitLogin,
+  cutLoginError,
   loginAs,
   isLoggedIn,
   adminScreenPath,
@@ -61,7 +62,8 @@ Given(/^(I am |we are )*a logged in user with( the)*( username)* "([^"]*)?"( use
  *
  */
 When(/^(I |we )*(?:log in|sign in) as "([^"]*)?" with password "([^"]*)?"$/, async function (pronounCase, username, password) {
-  await submitLogin(this, username || '', password || '');
+  const outcome = await submitLogin(this, username || '', password || '');
+  if (outcome.cut) throw cutLoginError(username || '', outcome);
 });
 
 /**
@@ -78,7 +80,8 @@ When(/^(I |we )*(?:log in|sign in) as "([^"]*)?" with password "([^"]*)?"$/, asy
  */
 When(/^(I |we )*(?:log in|sign in) as the "([^"]*)" user with password "([^"]*)?"$/, async function (pronounCase, handle, password) {
   const account = resolveUser(this, handle);
-  await submitLogin(this, account.username, password || '');
+  const outcome = await submitLogin(this, account.username, password || '');
+  if (outcome.cut) throw cutLoginError(account.username, outcome);
 });
 
 // ---------------------------------------------------------------------------
