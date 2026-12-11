@@ -224,7 +224,7 @@ async function openLogin(world) {
 }
 
 /**
- * Fill and submit the login form, then report the outcome without judging it.
+ * Fill and submit the login form once, then report what the browser shows.
  *
  * It fills by the core ids because the form has no `<label for>` association
  * and its names ("log", "pwd") do not match the ids. It submits from inside
@@ -235,11 +235,20 @@ async function openLogin(world) {
  * @param {object} world
  * @param {string} username
  * @param {string} password
- * @returns {Promise<{ok: boolean, error: string}>} `error` is the notice text
- *   the login screen showed, when it showed one.
+ * @returns {Promise<{ok: boolean, error: string, cut: boolean, url: string, reason?: string}>}
  */
-async function submitLogin(world, username, password) {
+async function submitLoginOnce(world, username, password) {
   const page = world.page;
+  // The login POST itself failing is the surest sign of a cut request: the
+  // URL the page reports can still be the login screen's for a moment before
+  // the browser's error page takes its place.
+  let lost = '';
+  const onFailed = (request) => {
+    if (request.method() === 'POST' && request.isNavigationRequest() && /\/wp-login\.php/.test(request.url())) {
+      lost = (request.failure() && request.failure().errorText) || 'the request failed';
+    }
+  };
+  page.on('requestfailed', onFailed);
   try {
     await page.locator('#user_login').fill(username);
     await page.locator('#user_pass').fill(password);
@@ -253,23 +262,72 @@ async function submitLogin(world, username, password) {
       }),
     ]);
   } catch (err) {
+    page.off('requestfailed', onFailed);
     throw friendly({
       message: `Could not submit the login form as "${username}".`,
       cause: err,
       hint: 'Open the login page first, and check that no plugin replaces the core login screen.',
     });
   }
-  await settle(world);
+  await settle(world).catch(() => {});
+  page.off('requestfailed', onFailed);
+  const url = page.url();
+  // A request the browser lost (ERR_NETWORK_CHANGED, a dropped connection)
+  // ends on the browser's own error page (chrome-error://, about:neterror),
+  // never on an http(s) page of the site.
+  if (lost || !/^https?:$/.test(new URL(url).protocol)) {
+    return { ok: false, error: '', cut: true, url, reason: lost || 'the browser showed its own error page' };
+  }
   const notice = page.locator('#login_error');
   const error = (await notice.count()) ? ((await notice.first().textContent()) || '').replace(/\s+/g, ' ').trim() : '';
-  const stillOnLogin = /\/wp-login\.php/.test(new URL(page.url()).pathname);
-  return { ok: !error && !stillOnLogin, error };
+  const stillOnLogin = /\/wp-login\.php/.test(new URL(url).pathname);
+  if (error || stillOnLogin) return { ok: false, error, cut: false, url };
+  // Off the login screen with no notice is not enough: the server must count
+  // the session as logged in.
+  return { ok: await isLoggedIn(world), error: '', cut: false, url };
+}
+
+/**
+ * Fill and submit the login form, then report the outcome without judging it.
+ * `ok` is true only when the server counts the session as logged in. When the
+ * browser lost the login request, the login screen is opened again and the
+ * form is sent once more; `cut` is true when the second request was lost too.
+ *
+ * @param {object} world
+ * @param {string} username
+ * @param {string} password
+ * @returns {Promise<{ok: boolean, error: string, cut: boolean, url: string}>}
+ *   `error` is the notice text the login screen showed, when it showed one;
+ *   `url` is where the browser ended.
+ */
+async function submitLogin(world, username, password) {
+  const first = await submitLoginOnce(world, username, password);
+  if (!first.cut) return first;
+  await openLogin(world);
+  return submitLoginOnce(world, username, password);
+}
+
+/**
+ * The failure for a login request the browser lost twice.
+ *
+ * @param {string} username
+ * @param {{url: string, reason?: string}} outcome
+ * @returns {Error}
+ */
+function cutLoginError(username, outcome) {
+  return friendly({
+    message: `The login request as "${username}" was cut twice, so the session is not logged in.`,
+    cause: `${outcome.reason || 'the request failed'}; the browser is on ${outcome.url}, not on an answer of the site`,
+    hint: 'The network dropped the request (for example ERR_NETWORK_CHANGED while other containers start). Check that the site answers at launchUrl, and run the scenario again.',
+  });
 }
 
 /**
  * Log in as a configured handle. Fails with the login screen's own message
  * when WordPress refuses the credentials, so a wrong password is reported
- * where it happens and not as a puzzling failure several steps later.
+ * where it happens and not as a puzzling failure several steps later. A login
+ * request the browser lost, or a login the server does not count, fails here
+ * too, never later on the login screen of the next admin step.
  *
  * @param {object} world
  * @param {string} handle
@@ -282,10 +340,14 @@ async function loginAs(world, handle) {
   await endSession(world);
   await openLogin(world);
   const outcome = await submitLogin(world, account.username, account.password);
+  if (outcome.cut) throw cutLoginError(account.username, outcome);
   if (!outcome.ok) {
+    const stayed = /\/wp-login\.php/.test(new URL(outcome.url).pathname);
     throw friendly({
       message: `Could not log in as "${handle}" (account "${account.username}").`,
-      cause: outcome.error || `the browser stayed on ${world.page.url()}`,
+      cause: outcome.error || (stayed
+        ? `the browser stayed on ${outcome.url}`
+        : `the browser reached ${outcome.url}, but the server does not count the session as logged in`),
       hint: 'Check worldParameters.users in cucumber.js (or the WP_*_USER and WP_*_PASSWORD variables) against the site, and that the account exists there.',
     });
   }
@@ -622,6 +684,7 @@ module.exports = {
   endSession,
   openLogin,
   submitLogin,
+  cutLoginError,
   loginAs,
   isLoggedIn,
   adminScreenPath,
