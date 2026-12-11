@@ -12,7 +12,7 @@ It is a **plugin for webship-js** and does not run on its own. You add it to a w
 
 ### Tested against
 
-The pack's own suite runs against a real WordPress site in CI (built with [DDEV](https://ddev.com/)) and was developed against WordPress 7.1 with the Twenty Twenty-Five block theme. The steps cover block themes and classic themes where the markup is shared; steps that exist only in a block theme (template parts, the Site Editor) say so in their documentation.
+The pack's own suite runs in CI against a real WordPress site built with [DDEV](https://ddev.com/), on the latest WordPress: 7.2, with its default block theme Ipsum. The pack was developed against 7.1 with Twenty Twenty-Five; the steps find the editor's tags field of both. The steps cover block themes and classic themes where the markup is shared; steps that exist only in a block theme (template parts, the Site Editor) say so in their documentation.
 
 ## What is covered
 
