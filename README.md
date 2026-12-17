@@ -4,6 +4,10 @@
 
 [![Test](https://github.com/webship/wordpress-steps/actions/workflows/test.yml/badge.svg)](https://github.com/webship/wordpress-steps/actions/workflows/test.yml)
 
+<!-- links:start -->
+**Links:** [npm](https://www.npmjs.com/package/@webship-js/wordpress-steps) · [GitHub](https://github.com/webship/wordpress-steps) · [Issues](https://github.com/webship/wordpress-steps/issues) · [Releases](https://github.com/webship/wordpress-steps/releases) · [Docs](https://webship.co/docs/webship-js/2.0.x/wordpress-step-definitions) · [Webship-js](https://webship.co/docs/webship-js/2.0.x)
+<!-- links:end -->
+
 WordPress step definitions for [webship-js](https://www.npmjs.com/package/webship-js), the Playwright and Cucumber framework for behaviour-driven testing. `@webship-js/wordpress-steps` lets a tester write readable Gherkin scenarios for a WordPress site: sessions and roles, the administration area, content in the block editor, comments, search, the REST API, feeds and accessibility. The steps know WordPress's own markup (`#wpadminbar`, `#loginform`, `#adminmenu`, the block editor, `.wp-block-*`) and find real content through the REST API, so a scenario names no CSS selector and no slug.
 
 Anything webship-js already covers (body classes, landmarks, status codes, element assertions, accessibility audits) is used from webship-js and not redefined here.
@@ -186,6 +190,8 @@ module.exports = {
 
 This repository's own [`tests/features/`](tests/features/) directory is a working reference project for the `cucumber.js` setup above.
 
+In the [Webship Workspace](https://webship.co/docs/webship-workspace/1.0.x) (container-based, DDEV by default), the [`@webship.co/workspace-wordpress`](https://webship.co/docs/webship-workspace/1.0.x/plugins/wordpress) plugin builds a site and wires this pack into its tests: see [its Install section](https://github.com/webship/workspace-wordpress#install).
+
 ## Quick example
 
 ```gherkin
@@ -215,6 +221,20 @@ Feature: Homepage
 Steps like `"body" should have class "home"` and `the page should have a navigation landmark` come from webship-js itself; only `I should see the site title` is from this pack.
 
 More runnable examples: [tests/features/](tests/features/).
+
+## Users and roles
+
+The accounts this suite signs in as, each with a real role of WordPress (the build makes them with its own tools).
+
+| User | Role in WordPress | What they can do |
+| --- | --- | --- |
+| `admin` | administrator | Everything: plugins, themes, users, settings |
+| `editor` | editor | Publishes and manages every post and page, moderates comments |
+| `author` | author | Writes, publishes and deletes own posts, uploads media |
+| `contributor` | contributor | Writes own drafts, cannot publish |
+| `subscriber` | subscriber | Reads and manages own profile |
+
+Roles as WordPress documents them: https://wordpress.org/documentation/article/roles-and-capabilities/
 
 ## Accounts
 
